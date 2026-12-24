@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>TERRABLOX — Alpha 0.1</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10231c;color:#f4f1df;font-family:system-ui,Arial,sans-serif;touch-action:none}canvas{display:block;width:100%;height:100%;background:#294d37}.hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:10px}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.brand,.stats,.hint,.panel,.controls button{background:#101c19df;border:1px solid #8ba68b66;border-radius:12px;box-shadow:0 4px 16px #0005}.brand{padding:8px 11px}.brand b{color:#e7c77b;letter-spacing:2px}.brand small{display:block;color:#b5c7b0;font-size:10px}.stats{padding:8px 10px;font-size:12px;line-height:1.6}.stats strong{color:#f4d68a}.bottom{display:flex;justify-content:space-between;align-items:end;gap:8px}.hint{padding:8px 10px;color:#d4dfc9;font-size:11px;max-width:55%}.buttons{display:flex;gap:7px;pointer-events:auto}.buttons button,.panel button{border:1px solid #b9a36b;background:#314b37;color:white;border-radius:10px;padding:10px 12px;font-weight:700}.buttons button:active,.panel button:active{background:#59764b}.controls{position:fixed;left:12px;bottom:82px;width:142px;height:142px;pointer-events:none}.controls button{position:absolute;width:44px;height:44px;color:white;font-size:19px;pointer-events:auto;padding:0}.controls .up{left:49px;top:0}.controls .down{left:49px;bottom:0}.controls .left{left:0;top:49px}.controls .right{right:0;top:49px}.panel{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,90vw);padding:16px;pointer-events:auto}.panel h2{margin:0 0 8px;color:#e7c77b}.panel p{font-size:13px;color:#c8d4c1}.panel .close{float:right;padding:5px 10px}.slots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.slot{background:#263b2c;border:1px solid #71876c;border-radius:9px;padding:9px;font-size:13px}.panel .wide{width:100%;margin-top:7px}.toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);background:#101c19ed;border:1px solid #e7c77b;border-radius:10px;padding:9px 14px;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center;font-size:13px}.cross{position:fixed;left:50%;top:50%;width:10px;height:10px;border:1px solid #fff9;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}@media(min-width:800px){.controls{bottom:24px}.hint{font-size:13px}}
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+<div class="hud">
+ <div class="top"><div class="brand"><b>TERRABLOX</b><small>ALPHA 0.1 · ВЫЖИВАНИЕ</small></div><div class="stats">❤ <strong id="hp">100</strong>　🍖 <strong id="food">100</strong><br>🪵 <strong id="wood">0</strong>　🪨 <strong id="stone">0</strong>　🫐 <strong id="berries">0</strong></div></div>
+ <div class="bottom"><div class="hint" id="hint">Исследуй остров. Подойди к дереву или камню и нажми «Собрать».</div><div class="buttons"><button id="bag">🎒 Инвентарь</button><button id="gather">Собрать</button></div></div>
+</div>
+<div class="controls"><button class="up" data-dir="up">▲</button><button class="down" data-dir="down">▼</button><button class="left" data-dir="left">◀</button><button class="right" data-dir="right">▶</button></div>
+<div class="cross"></div>
+<div class="panel" id="inventory"><button class="close" id="close">✕</button><h2>Инвентарь</h2><p>Твои вещи и собранные материалы.</p><div class="slots" id="slots"></div><button class="wide" id="craft">Сделать деревянный фундамент — 10 дерева</button><button class="wide" id="eat">Съесть ягоды</button></div>
+<div class="toast" id="toast"></div>
+<script>
+(()=>{
+const canvas=document.getElementById('world'),ctx=canvas.getContext('2d');let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const state={x:0,y:0,hp:100,food:100,wood:0,stone:0,berries:0,torch:1,rock:1,foundations:[],lastSave:0};
+const nodes=[];let seed=9271;function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+for(let i=0;i<58;i++){let x=(rnd()-.5)*1700,y=(rnd()-.5)*1300;if(Math.hypot(x,y)<95){i--;continue}let r=rnd();nodes.push({x,y,type:r<.48?'tree':r<.82?'rock':'berry',amount:r<.48?5:r<.82?4:3,alive:true})}
+let keys={};const dirs={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+function say(s){let t=document.getElementById('toast');t.textContent=s;t.style.opacity=1;clearTimeout(say.timer);say.timer=setTimeout(()=>t.style.opacity=0,1500)}
+function updateUI(){for(let k of ['hp','food','wood','stone','berries'])document.getElementById(k).textContent=Math.floor(state[k]);}
+function nearby(){let best=null,dist=78;for(let n of nodes){if(!n.alive)continue;let d=Math.hypot(n.x-state.x,n.y-state.y);if(d<dist){dist=d;best=n}}return best}
+function gather(){let n=nearby();if(!n){say('Подойди ближе к дереву, камню или кусту.');return}if(n.type==='tree'){state.wood+=n.amount;say('Собрано дерева: '+n.amount)}else if(n.type==='rock'){state.stone+=n.amount;say('Собрано камня: '+n.amount)}else{state.berries+=n.amount;say('Собраны ягоды: '+n.amount)}n.alive=false;updateUI();save()}
+document.getElementById('gather').onclick=gather;
+function openBag(){let s=document.getElementById('slots');s.innerHTML='';let items=[['🪨 Камень',state.rock],['🔥 Факел',state.torch],['🪵 Дерево',state.wood],['🪨 Камень (ресурс)',state.stone],['🫐 Ягоды',state.berries],['🪚 Фундаменты',state.foundations.length]];for(let [name,count] of items){let d=document.createElement('div');d.className='slot';d.textContent=name+': '+count;s.appendChild(d)}document.getElementById('inventory').style.display='block'}
+document.getElementById('bag').onclick=openBag;document.getElementById('close').onclick=()=>document.getElementById('inventory').style.display='none';
+document.getElementById('craft').onclick=()=>{if(state.wood<10){say('Нужно 10 дерева. Найди деревья!');return}state.wood-=10;state.foundations.push({x:state.x+42,y:state.y+22});updateUI();openBag();say('Фундамент построен!');save()};
+document.getElementById('eat').onclick=()=>{if(!state.berries){say('У тебя нет ягод.');return}state.berries--;state.food=Math.min(100,state.food+22);updateUI();openBag();say('Ты подкрепился.');save()};
+for(let b of document.querySelectorAll('[data-dir]')){let d=b.dataset.dir;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[d]=true;b.setPointerCapture(e.pointerId)});for(let ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>keys[d]=false)}
+addEventListener('keydown',e=>{if(e.key==='w'||e.key==='ArrowUp')keys.up=true;if(e.key==='s'||e.key==='ArrowDown')keys.down=true;if(e.key==='a'||e.key==='ArrowLeft')keys.left=true;if(e.key==='d'||e.key==='ArrowRight')keys.right=true;if(e.key.toLowerCase()==='e')gather();if(e.key.toLowerCase()==='i')openBag()});addEventListener('keyup',e=>{if(['w','ArrowUp'].includes(e.key))keys.up=false;if(['s','ArrowDown'].includes(e.key))keys.down=false;if(['a','ArrowLeft'].includes(e.key))keys.left=false;if(['d','ArrowRight'].includes(e.key))keys.right=false});
+function save(){try{localStorage.setItem('terrablox_alpha01',JSON.stringify(state))}catch(e){}}
+try{let old=JSON.parse(localStorage.getItem('terrablox_alpha01')||'null');if(old&&typeof old.x==='number')Object.assign(state,old)}catch(e){}updateUI();
+let last=performance.now(),foodTick=0;
+function draw(){let now=performance.now(),dt=Math.min((now-last)/1000,.04);last=now;let dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0),len=Math.hypot(dx,dy)||1;state.x+=dx/len*165*dt;state.y+=dy/len*165*dt;foodTick+=dt;if(foodTick>18){foodTick=0;state.food=Math.max(0,state.food-1);if(state.food===0)state.hp=Math.max(0,state.hp-1);updateUI();save()}
+ctx.clearRect(0,0,W,H);ctx.fillStyle='#254c38';ctx.fillRect(0,0,W,H);let camX=state.x,camY=state.y;function sx(x){return x-camX+W/2}function sy(y){return y-camY+H/2}
+// grass speckles
+ctx.fillStyle='#47774a';for(let i=0;i<130;i++){let x=((i*137)%W),y=((i*83)%H);ctx.globalAlpha=.22;ctx.fillRect(x,y,2,2)}ctx.globalAlpha=1;
+// scattered ground stones
+for(let i=0;i<36;i++){let x=((i*211)%W),y=((i*127)%H);ctx.fillStyle='#6d855b';ctx.beginPath();ctx.arc(x,y,2,0,7);ctx.fill()}
+for(let f of state.foundations){let x=sx(f.x),y=sy(f.y);ctx.fillStyle='#8b6944';ctx.fillRect(x-22,y-13,44,26);ctx.strokeStyle='#d0ad78';ctx.strokeRect(x-22,y-13,44,26);ctx.strokeStyle='#513c2b';ctx.beginPath();ctx.moveTo(x-22,y);ctx.lineTo(x+22,y);ctx.moveTo(x,y-13);ctx.lineTo(x,y+13);ctx.stroke()}
+for(let n of nodes){if(!n.alive)continue;let x=sx(n.x),y=sy(n.y);if(x<-60||x>W+60||y<-60||y>H+60)continue;if(n.type==='tree'){ctx.fillStyle='#69472d';ctx.fillRect(x-5,y-4,10,26);ctx.fillStyle='#2d773e';ctx.beginPath();ctx.arc(x,y-12,19,0,7);ctx.fill();ctx.fillStyle='#438b49';ctx.beginPath();ctx.arc(x-9,y-17,10,0,7);ctx.fill()}else if(n.type==='rock'){ctx.fillStyle='#929d99';ctx.beginPath();ctx.moveTo(x-17,y+8);ctx.lineTo(x-11,y-9);ctx.lineTo(x+1,y-17);ctx.lineTo(x+16,y-5);ctx.lineTo(x+18,y+9);ctx.closePath();ctx.fill();ctx.fillStyle='#c0c8bd';ctx.fillRect(x-5,y-8,5,3)}else{ctx.fillStyle='#477c39';ctx.beginPath();ctx.arc(x,y,12,0,7);ctx.fill();ctx.fillStyle='#8c4d9a';ctx.beginPath();ctx.arc(x-5,y-2,3,0,7);ctx.arc(x+4,y+3,3,0,7);ctx.arc(x+4,y-5,3,0,7);ctx.fill()}}
+// player
+ctx.fillStyle='#172a26';ctx.beginPath();ctx.ellipse(W/2,H/2+13,13,7,0,0,7);ctx.fill();ctx.fillStyle='#d7b18b';ctx.beginPath();ctx.arc(W/2,H/2-10,8,0,7);ctx.fill();ctx.fillStyle='#4e91a0';ctx.fillRect(W/2-9,H/2-3,18,23);ctx.fillStyle='#273f46';ctx.fillRect(W/2-8,H/2+18,7,10);ctx.fillRect(W/2+1,H/2+18,7,10);
+let n=nearby();document.getElementById('hint').textContent=n?('Рядом: '+(n.type==='tree'?'дерево':n.type==='rock'?'камень':'куст с ягодами')+' — нажми «Собрать».'):'Исследуй остров. Подойди к дереву, камню или кусту.';
+requestAnimationFrame(draw)}requestAnimationFrame(draw);setInterval(save,10000);
+})();
+</script>
+</body></html>
